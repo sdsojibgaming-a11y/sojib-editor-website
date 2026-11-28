@@ -1,0 +1,6 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Sojib Editor{% endblock %}</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body><nav><a class="brand" href="/">SOJIB EDITOR</a><div><a href="/">Home</a> <a href="/login">Admin</a></div></nav>
+{% with items=get_flashed_messages(with_categories=true) %}{% for category,message in items %}<div class="notice">{{ message }}</div>{% endfor %}{% endwith %}
+<main>{% block content %}{% endblock %}</main><footer>© 2026 Sojib Editor · Edit • Create • Inspire</footer></body></html>
