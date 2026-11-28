@@ -1,6 +1,1 @@
-<!doctype html>
-<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}Sojib Editor{% endblock %}</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
-<body><nav><a class="brand" href="/">SOJIB EDITOR</a><div><a href="/">Home</a> <a href="/login">Admin</a></div></nav>
-{% with items=get_flashed_messages(with_categories=true) %}{% for category,message in items %}<div class="notice">{{ message }}</div>{% endfor %}{% endwith %}
-<main>{% block content %}{% endblock %}</main><footer>© 2026 Sojib Editor · Edit • Create • Inspire</footer></body></html>
+<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sojib Diamond Store</title><link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}"></head><body><header><strong>💎 SOJIB DIAMOND STORE</strong><nav><a href="/">Home</a><a href="/order">Order</a><a href="/track">Track</a><a href="/login">Admin</a></nav></header><main>{% with messages=get_flashed_messages() %}{% for m in messages %}<p class="notice">{{m}}</p>{% endfor %}{% endwith %}{% block body %}{% endblock %}</main><footer>Support: sdsojibgaming@gmail.com · নিরাপদে অর্ডার করুন</footer></body></html>
