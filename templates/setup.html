@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel">
+  <h1>Create Admin Account</h1>
+  <p>প্রথমবারের জন্য Admin username ও নিজের password তৈরি করুন।</p>
+  <form method="post">
+    <input name="setup_token" type="password" placeholder="One-time setup key" required>
+    <input name="username" placeholder="Choose username (3+ characters)" minlength="3" required>
+    <input name="password" type="password" placeholder="Choose password (10+ characters)" minlength="10" required>
+    <button type="submit">Create Admin Account</button>
+  </form>
+</section>
+{% endblock %}
