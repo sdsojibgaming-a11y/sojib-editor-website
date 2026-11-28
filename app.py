@@ -3,6 +3,7 @@ from datetime import datetime
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash, abort
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import inspect, text
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
@@ -27,6 +28,7 @@ class Order(db.Model):
     player_name = db.Column(db.String(80), default="")
     contact = db.Column(db.String(80), nullable=False)
     payment_reference = db.Column(db.String(100), default="")
+    delivery_reference = db.Column(db.String(100), default="")
     status = db.Column(db.String(24), default="Pending", nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -87,9 +89,14 @@ def update_order(oid):
     obj=db.session.get(Order,oid)
     if not obj: abort(404)
     status=request.form.get("status","")
-    if status not in ("Pending","Verifying","Completed","Rejected"): abort(400)
+    if status not in ("Pending","Payment Verified","Processing","Delivered","Rejected"): abort(400)
+    delivery_ref=request.form.get("delivery_reference","").strip()[:100]
+    if status == "Delivered" and not delivery_ref:
+        flash("Delivered করতে Supplier-এর delivery transaction/reference ID দিতে হবে।")
+        return redirect(url_for("admin"))
     obj.status=status
     obj.payment_reference=request.form.get("payment_reference","").strip()[:100]
+    obj.delivery_reference=delivery_ref
     db.session.commit()
     return redirect(url_for("admin"))
 
@@ -104,5 +111,10 @@ def create_admin():
             db.session.add(Admin(username=username,password_hash=generate_password_hash(password))); db.session.commit()
     print("Admin ready")
 
-with app.app_context(): db.create_all()
+with app.app_context():
+    db.create_all()
+    # Add the new delivery-reference column to existing databases safely.
+    if "delivery_reference" not in {c["name"] for c in inspect(db.engine).get_columns("order")}:
+        with db.engine.begin() as conn:
+            conn.execute(text("ALTER TABLE \"order\" ADD COLUMN delivery_reference VARCHAR(100) DEFAULT ''"))
 if __name__ == "__main__": app.run(host="0.0.0.0",port=int(os.environ.get("PORT",5000)))
