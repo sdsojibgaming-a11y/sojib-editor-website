@@ -1,4 +1,5 @@
 import os
+import secrets
 from functools import wraps
 from datetime import datetime
 from flask import Flask, render_template, request, redirect, url_for, flash, session
@@ -70,6 +71,31 @@ def login():
             return redirect(url_for("admin"))
         flash("লগইন তথ্য সঠিক নয়।", "error")
     return render_template("auth.html")
+
+@app.route("/setup", methods=["GET", "POST"])
+def setup_admin():
+    if User.query.filter_by(is_admin=True).first():
+        return "Admin setup is already complete.", 403
+    setup_token = os.environ.get("ADMIN_SETUP_TOKEN", "")
+    if not setup_token:
+        return "Admin setup is not configured.", 503
+    if request.method == "POST":
+        supplied = request.form.get("setup_token", "")
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        if not secrets.compare_digest(supplied, setup_token):
+            flash("Setup key সঠিক নয়।", "error")
+        elif len(username) < 3 or len(password) < 10:
+            flash("Username কমপক্ষে ৩ অক্ষর এবং password কমপক্ষে ১০ অক্ষরের হতে হবে।", "error")
+        elif User.query.filter_by(username=username).first():
+            flash("এই username আগে থেকেই আছে।", "error")
+        else:
+            user = User(username=username[:80], password_hash=generate_password_hash(password), is_admin=True)
+            db.session.add(user)
+            db.session.commit()
+            session["admin_id"] = user.id
+            return redirect(url_for("admin"))
+    return render_template("setup.html")
 
 @app.get("/logout")
 def logout():
