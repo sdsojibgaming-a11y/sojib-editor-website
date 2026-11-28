@@ -1,2 +1,1 @@
-# sojib-editor-website
-My Personal Editing Website
+# Sojib Editor Website\n\nA Flask-based portfolio website with project showcase, contact form, admin dashboard, PostgreSQL support, and Render Blueprint deployment. See README_BN.txt for Bengali setup notes.\n
