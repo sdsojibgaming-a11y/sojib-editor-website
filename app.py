@@ -1,144 +1,108 @@
-import os
-import secrets
-from functools import wraps
+import os, secrets
 from datetime import datetime
-from flask import Flask, render_template, request, redirect, url_for, flash, session
+from functools import wraps
+from flask import Flask, render_template, request, redirect, url_for, session, flash, abort
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-change-this")
-database_url = os.environ.get("DATABASE_URL", "sqlite:///sojib_editor.db")
-if database_url.startswith("postgres://"):
-    database_url = database_url.replace("postgres://", "postgresql://", 1)
-app.config["SQLALCHEMY_DATABASE_URI"] = database_url
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "change-this-before-production")
+uri = os.environ.get("DATABASE_URL", "sqlite:///topup.db")
+if uri.startswith("postgres://"): uri = uri.replace("postgres://", "postgresql://", 1)
+app.config["SQLALCHEMY_DATABASE_URI"] = uri
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 db = SQLAlchemy(app)
 
-class User(db.Model):
+class Admin(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
-    is_admin = db.Column(db.Boolean, default=False, nullable=False)
 
-class Project(db.Model):
+class Order(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    title = db.Column(db.String(160), nullable=False)
-    description = db.Column(db.Text, default="")
-    category = db.Column(db.String(80), default="Editing")
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-
-class Message(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(100), nullable=False)
-    email = db.Column(db.String(160), default="")
-    body = db.Column(db.Text, nullable=False)
+    order_code = db.Column(db.String(24), unique=True, nullable=False)
+    product = db.Column(db.String(40), nullable=False)
+    package = db.Column(db.String(100), nullable=False)
+    player_id = db.Column(db.String(40), nullable=False)
+    player_name = db.Column(db.String(80), default="")
+    contact = db.Column(db.String(80), nullable=False)
+    payment_reference = db.Column(db.String(100), default="")
+    status = db.Column(db.String(24), default="Pending", nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 def admin_required(fn):
     @wraps(fn)
-    def wrapper(*args, **kwargs):
-        if not session.get("admin_id"):
-            flash("Admin হিসেবে লগইন করুন।", "error")
-            return redirect(url_for("login"))
-        return fn(*args, **kwargs)
-    return wrapper
+    def wrapped(*a, **kw):
+        if not session.get("admin_id"): return redirect(url_for("login"))
+        return fn(*a, **kw)
+    return wrapped
 
 @app.get("/")
-def index():
-    projects = Project.query.order_by(Project.created_at.desc()).all()
-    return render_template("index.html", projects=projects)
+def home(): return render_template("home.html")
 
-@app.post("/contact")
-def contact():
-    name = request.form.get("name", "").strip()
-    email = request.form.get("email", "").strip()
-    body = request.form.get("message", "").strip()
-    if not name or not body:
-        flash("নাম ও মেসেজ লিখুন।", "error")
-    else:
-        db.session.add(Message(name=name[:100], email=email[:160], body=body[:5000]))
-        db.session.commit()
-        flash("আপনার মেসেজ পাঠানো হয়েছে।", "success")
-    return redirect(url_for("index"))
+@app.route("/order", methods=["GET","POST"])
+def order():
+    if request.method == "POST":
+        product = request.form.get("product","").strip()
+        package = request.form.get("package","").strip()
+        pid = request.form.get("player_id","").strip()
+        contact = request.form.get("contact","").strip()
+        if product not in ("Diamond Top-Up","Like Top-Up","Glory Support") or not all((package,pid,contact)):
+            flash("সব তথ্য সঠিকভাবে পূরণ করুন।"); return redirect(url_for("order"))
+        code = "SOJ" + secrets.token_hex(4).upper()
+        obj = Order(order_code=code, product=product, package=package[:100], player_id=pid[:40],
+                    player_name=request.form.get("player_name","")[:80], contact=contact[:80])
+        db.session.add(obj); db.session.commit()
+        return render_template("created.html", order=obj)
+    return render_template("order.html")
 
-@app.route("/login", methods=["GET", "POST"])
+@app.route("/track", methods=["GET","POST"])
+def track():
+    found = None
+    if request.method == "POST":
+        code = request.form.get("code","").strip().upper()
+        found = Order.query.filter_by(order_code=code).first()
+        if not found: flash("এই Order ID পাওয়া যায়নি।")
+    return render_template("track.html", order=found)
+
+@app.route("/login", methods=["GET","POST"])
 def login():
     if request.method == "POST":
-        user = User.query.filter_by(username=request.form.get("username", "").strip(), is_admin=True).first()
-        if user and check_password_hash(user.password_hash, request.form.get("password", "")):
-            session["admin_id"] = user.id
-            return redirect(url_for("admin"))
-        flash("লগইন তথ্য সঠিক নয়।", "error")
-    return render_template("auth.html")
-
-@app.route("/setup", methods=["GET", "POST"])
-def setup_admin():
-    if User.query.filter_by(is_admin=True).first():
-        return "Admin setup is already complete.", 403
-    setup_token = os.environ.get("ADMIN_SETUP_TOKEN", "")
-    if not setup_token:
-        return "Admin setup is not configured.", 503
-    if request.method == "POST":
-        supplied = request.form.get("setup_token", "")
-        username = request.form.get("username", "").strip()
-        password = request.form.get("password", "")
-        if not secrets.compare_digest(supplied, setup_token):
-            flash("Setup key সঠিক নয়।", "error")
-        elif len(username) < 3 or len(password) < 10:
-            flash("Username কমপক্ষে ৩ অক্ষর এবং password কমপক্ষে ১০ অক্ষরের হতে হবে।", "error")
-        elif User.query.filter_by(username=username).first():
-            flash("এই username আগে থেকেই আছে।", "error")
-        else:
-            user = User(username=username[:80], password_hash=generate_password_hash(password), is_admin=True)
-            db.session.add(user)
-            db.session.commit()
-            session["admin_id"] = user.id
-            return redirect(url_for("admin"))
-    return render_template("setup.html")
+        user=Admin.query.filter_by(username=request.form.get("username","").strip()).first()
+        if user and check_password_hash(user.password_hash,request.form.get("password","")):
+            session["admin_id"]=user.id; return redirect(url_for("admin"))
+        flash("লগইন তথ্য সঠিক নয়।")
+    return render_template("login.html")
 
 @app.get("/logout")
-def logout():
-    session.clear()
-    return redirect(url_for("index"))
+def logout(): session.clear(); return redirect(url_for("home"))
 
-@app.route("/admin", methods=["GET", "POST"])
+@app.get("/admin")
 @admin_required
-def admin():
-    if request.method == "POST":
-        title = request.form.get("title", "").strip()
-        if title:
-            db.session.add(Project(title=title[:160], description=request.form.get("description", "")[:3000], category=request.form.get("category", "Editing")[:80]))
-            db.session.commit()
-            flash("প্রজেক্ট যোগ হয়েছে।", "success")
-        return redirect(url_for("admin"))
-    return render_template("admin.html", projects=Project.query.order_by(Project.created_at.desc()).all(), messages=Message.query.order_by(Message.created_at.desc()).all())
+def admin(): return render_template("admin.html", orders=Order.query.order_by(Order.created_at.desc()).limit(200).all())
 
-@app.post("/admin/delete/<int:project_id>")
+@app.post("/admin/order/<int:oid>")
 @admin_required
-def delete_project(project_id):
-    project = db.session.get(Project, project_id)
-    if project:
-        db.session.delete(project)
-        db.session.commit()
+def update_order(oid):
+    obj=db.session.get(Order,oid)
+    if not obj: abort(404)
+    status=request.form.get("status","")
+    if status not in ("Pending","Verifying","Completed","Rejected"): abort(400)
+    obj.status=status
+    obj.payment_reference=request.form.get("payment_reference","").strip()[:100]
+    db.session.commit()
     return redirect(url_for("admin"))
 
 @app.cli.command("create-admin")
 def create_admin():
-    username, password = os.environ.get("ADMIN_USERNAME"), os.environ.get("ADMIN_PASSWORD")
-    if not username or not password:
-        raise SystemExit("Set ADMIN_USERNAME and ADMIN_PASSWORD first.")
+    username=os.environ.get("ADMIN_USERNAME","")
+    password=os.environ.get("ADMIN_PASSWORD","")
+    if not username or len(password)<12: raise SystemExit("Set ADMIN_USERNAME and ADMIN_PASSWORD (12+ chars).")
     with app.app_context():
         db.create_all()
-        if User.query.filter_by(username=username).first():
-            print("Admin already exists.")
-            return
-        db.session.add(User(username=username, password_hash=generate_password_hash(password), is_admin=True))
-        db.session.commit()
-        print("Admin created.")
+        if not Admin.query.filter_by(username=username).first():
+            db.session.add(Admin(username=username,password_hash=generate_password_hash(password))); db.session.commit()
+    print("Admin ready")
 
-with app.app_context():
-    db.create_all()
-
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
+with app.app_context(): db.create_all()
+if __name__ == "__main__": app.run(host="0.0.0.0",port=int(os.environ.get("PORT",5000)))
