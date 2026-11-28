@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block content %}
+<section class="hero"><p class="eyebrow">CREATIVE VIDEO & PHOTO EDITING</p><h1>Make Every Moment<br><span>Look Extraordinary.</span></h1>
+<p>Creative Video Editing · Amazing VFX · 4K Edits · Photo Editing · Reels</p><a class="btn" href="#contact">Contact Me</a></section>
+<section><h2>My Projects</h2><div class="cards">{% for p in projects %}<article class="card"><small>{{ p.category }}</small><h3>{{ p.title }}</h3><p>{{ p.description }}</p></article>{% else %}<p>নতুন প্রজেক্ট শিগগিরই যোগ করা হবে।</p>{% endfor %}</div></section>
+<section id="contact"><h2>Let’s Work Together</h2><form method="post" action="/contact"><input name="name" placeholder="Your name" required><input name="email" type="email" placeholder="Email (optional)"><textarea name="message" placeholder="আপনার মেসেজ লিখুন" required></textarea><button>Send Message</button></form></section>
+{% endblock %}
