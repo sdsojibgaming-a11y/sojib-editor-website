@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: nexora-global-business
+    runtime: node
+    plan: free
+    region: singapore
+    branch: nexora-social-platform
+    rootDir: nexora
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    autoDeploy: true
